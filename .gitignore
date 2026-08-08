@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+debug.log
+
+# 包含 QQ 登录 Cookie，严禁提交。
+data/storage_state.json
+data/qzone.json
+data/qzone.json.tmp

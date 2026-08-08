@@ -1,0 +1,24 @@
+{
+  "accounts": [
+    {
+      "uin": "3131421042",
+      "tags": ["自言自语"]
+    },
+	{
+      "uin": "3293521860",
+      "tags": ["柠檬香精"]
+    }
+  ],
+  "host": "127.0.0.1",
+  "port": 8787,
+  "timezone": "Asia/Shanghai",
+  "cache_ttl_seconds": 300,
+  "max_posts_per_user": 100,
+  "max_load_more": 100,
+  "page_timeout_ms": 45000,
+  "login_timeout_seconds": 300,
+  "headless": true,
+  "cors_origin": "*",
+  "storage_state_file": "data/storage_state.json",
+  "output_file": "data/qzone.json"
+}

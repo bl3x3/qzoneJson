@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Iterable
+from zoneinfo import ZoneInfo
+
+from .errors import QzoneError
+
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_CONFIG_PATH = PROJECT_DIR / "config.json"
+
+
+@dataclass(frozen=True)
+class AccountConfig:
+    uin: str
+    tags: tuple[str, ...] = ()
+    author: str | None = None
+    avatar: str | None = None
+
+
+@dataclass(frozen=True)
+class AppConfig:
+    accounts: tuple[AccountConfig, ...]
+    host: str = "127.0.0.1"
+    port: int = 8787
+    timezone: str = "Asia/Shanghai"
+    cache_ttl_seconds: int = 300
+    max_posts_per_user: int = 100
+    max_load_more: int = 100
+    page_timeout_ms: int = 45_000
+    login_timeout_seconds: int = 300
+    headless: bool = True
+    cors_origin: str = "*"
+    storage_state_file: Path = field(
+        default_factory=lambda: PROJECT_DIR / "data" / "storage_state.json"
+    )
+    output_file: Path = field(default_factory=lambda: PROJECT_DIR / "data" / "qzone.json")
+
+
+def _absolute_path(value: str | Path, base_dir: Path) -> Path:
+    path = Path(value).expanduser()
+    return path if path.is_absolute() else (base_dir / path).resolve()
+
+
+def _parse_accounts(raw_accounts: Iterable[Any]) -> tuple[AccountConfig, ...]:
+    accounts: list[AccountConfig] = []
+    seen: set[str] = set()
+    for raw in raw_accounts:
+        if isinstance(raw, (str, int)):
+            raw = {"uin": str(raw)}
+        if not isinstance(raw, dict):
+            raise QzoneError("accounts 中的每一项必须是 QQ 号或对象")
+
+        uin = str(raw.get("uin", "")).strip()
+        if not re.fullmatch(r"\d{5,12}", uin):
+            raise QzoneError(f"无效 QQ 号：{uin!r}")
+        if uin in seen:
+            continue
+        seen.add(uin)
+
+        tags_raw = raw.get("tags", [])
+        if not isinstance(tags_raw, list) or not all(isinstance(tag, str) for tag in tags_raw):
+            raise QzoneError(f"QQ {uin} 的 tags 必须是字符串数组")
+        accounts.append(
+            AccountConfig(
+                uin=uin,
+                tags=tuple(tag.strip() for tag in tags_raw if tag.strip()),
+                author=str(raw["author"]).strip() if raw.get("author") else None,
+                avatar=str(raw["avatar"]).strip() if raw.get("avatar") else None,
+            )
+        )
+    if not accounts:
+        raise QzoneError("配置中至少需要一个 QQ 号")
+    return tuple(accounts)
+
+
+def load_config(path: Path) -> AppConfig:
+    path = path.resolve()
+    if not path.exists():
+        raise QzoneError(f"配置文件不存在：{path}")
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise QzoneError(f"无法读取配置文件 {path}：{exc}") from exc
+    if not isinstance(raw, dict):
+        raise QzoneError("配置文件顶层必须是 JSON 对象")
+
+    raw_accounts = raw.get("accounts", raw.get("qq_numbers", []))
+    if not isinstance(raw_accounts, list):
+        raise QzoneError("accounts 必须是数组")
+
+    timezone_name = str(raw.get("timezone", "Asia/Shanghai"))
+    try:
+        ZoneInfo(timezone_name)
+    except Exception as exc:
+        raise QzoneError(f"无效时区：{timezone_name}") from exc
+
+    base_dir = path.parent
+    port = int(raw.get("port", 8787))
+    if not 1 <= port <= 65535:
+        raise QzoneError("port 必须在 1 到 65535 之间")
+
+    return AppConfig(
+        accounts=_parse_accounts(raw_accounts),
+        host=str(raw.get("host", "127.0.0.1")),
+        port=port,
+        timezone=timezone_name,
+        cache_ttl_seconds=max(0, int(raw.get("cache_ttl_seconds", 300))),
+        max_posts_per_user=max(0, int(raw.get("max_posts_per_user", 100))),
+        max_load_more=max(1, int(raw.get("max_load_more", 100))),
+        page_timeout_ms=max(5_000, int(raw.get("page_timeout_ms", 45_000))),
+        login_timeout_seconds=max(30, int(raw.get("login_timeout_seconds", 300))),
+        headless=bool(raw.get("headless", True)),
+        cors_origin=str(raw.get("cors_origin", "*")),
+        storage_state_file=_absolute_path(
+            raw.get("storage_state_file", "data/storage_state.json"), base_dir
+        ),
+        output_file=_absolute_path(raw.get("output_file", "data/qzone.json"), base_dir),
+    )

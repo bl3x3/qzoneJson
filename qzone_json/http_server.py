@@ -9,7 +9,8 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .config import AppConfig
-from .errors import LoginRequired
+from .errors import LoginRequired, QzoneError
+from .formatting import normalize_content_format
 from .scraper import login
 from .service import ExportService, dump_yaml
 
@@ -75,8 +76,14 @@ class QzoneRequestHandler(BaseHTTPRequestHandler):
             "true",
             "yes",
         }
+        requested_format = parse_qs(parsed.query).get(
+            "content", [self.service.config.content_format]
+        )[0]
         try:
-            posts, from_cache = self.service.get(force=force)
+            content_format = normalize_content_format(requested_format)
+            posts, from_cache = self.service.get(
+                force=force, content_format=content_format
+            )
             cache = "hit" if from_cache else "refreshed"
             if yaml_response:
                 self._send_yaml(posts, cache=cache)
@@ -87,6 +94,8 @@ class QzoneRequestHandler(BaseHTTPRequestHandler):
                 {"error": str(exc), "hint": "请在终端运行 python qzone_server.py login"},
                 HTTPStatus.UNAUTHORIZED,
             )
+        except QzoneError as exc:
+            self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
         except Exception as exc:
             LOGGER.exception("HTTP 请求触发抓取失败")
             self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
@@ -114,6 +123,7 @@ def serve(config: AppConfig, *, headed: bool = False, lazy: bool = False) -> Non
     httpd.export_service = service  # type: ignore[attr-defined]
     print(f"JSON 服务已启动：http://{config.host}:{config.port}/qzone.json")
     print(f"YAML 服务已启动：http://{config.host}:{config.port}/qzone.yml")
+    print(f"HTML 正文：http://{config.host}:{config.port}/qzone.json?content=html")
     print(f"强制刷新：http://{config.host}:{config.port}/qzone.json?refresh=1")
     print("按 Ctrl+C 停止。")
     try:

@@ -4,6 +4,7 @@ import threading
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 import yaml
@@ -32,6 +33,7 @@ class HttpServerTests(unittest.TestCase):
                 accounts=(AccountConfig("10000", ("作者A",)),),
                 output_file=output,
                 yaml_output_file=Path(directory) / "qzone.yml",
+                canonical_cache_file=Path(directory) / "qzone.cache.json",
                 storage_state_file=Path(directory) / "state.json",
                 cache_ttl_seconds=3600,
             )
@@ -55,6 +57,18 @@ class HttpServerTests(unittest.TestCase):
                     self.assertEqual(
                         response.headers["Content-Type"], "application/yaml; charset=utf-8"
                     )
+                with urlopen(
+                    f"http://127.0.0.1:{server.server_port}/qzone.json?content=html",
+                    timeout=3,
+                ) as response:
+                    html_posts = json.load(response)
+                    self.assertEqual(html_posts[0]["content"], "<p>hello</p>")
+                with self.assertRaises(HTTPError) as context:
+                    urlopen(
+                        f"http://127.0.0.1:{server.server_port}/qzone.json?content=text",
+                        timeout=3,
+                    )
+                self.assertEqual(context.exception.code, 400)
             finally:
                 server.shutdown()
                 server.server_close()

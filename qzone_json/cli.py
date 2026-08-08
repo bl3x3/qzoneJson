@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import logging
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from .config import DEFAULT_CONFIG_PATH, load_config
@@ -39,6 +40,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     export_parser = subparsers.add_parser("export", help="立即抓取并写入 JSON 文件")
     export_parser.add_argument("--headed", action="store_true", help="显示抓取浏览器，便于调试")
+    export_parser.add_argument(
+        "--content-format",
+        choices=("markdown", "html"),
+        help="覆盖配置中的正文格式",
+    )
 
     serve_parser = subparsers.add_parser("serve", help="启动本地 JSON HTTP 服务")
     serve_parser.add_argument("--headed", action="store_true", help="显示抓取浏览器，便于调试")
@@ -61,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "login":
             asyncio.run(login(config))
         elif args.command == "export":
+            if args.content_format:
+                config = replace(config, content_format=args.content_format)
             posts = export_once(config, headed=args.headed)
             print(f"已导出 {len(posts)} 条说说到：")
             print(f"  JSON: {config.output_file}")

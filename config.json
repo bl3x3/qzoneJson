@@ -19,7 +19,9 @@
   "login_timeout_seconds": 300,
   "headless": true,
   "cors_origin": "*",
+  "content_format": "markdown",
   "storage_state_file": "data/storage_state.json",
   "output_file": "data/qzone.json",
-  "yaml_output_file": "data/qzone.yml"
+  "yaml_output_file": "data/qzone.yml",
+  "canonical_cache_file": "data/qzone.cache.json"
 }

@@ -11,6 +11,7 @@ from typing import Any
 
 from .config import AppConfig
 from .errors import QzoneError
+from .formatting import format_posts, normalize_content_format
 from .scraper import scrape_all
 
 try:
@@ -85,7 +86,9 @@ def write_outputs(config: AppConfig, posts: list[dict[str, Any]]) -> None:
 
 
 def export_once(config: AppConfig, *, headed: bool = False) -> list[dict[str, Any]]:
-    posts = asyncio.run(scrape_all(config, headed=headed))
+    canonical_posts = asyncio.run(scrape_all(config, headed=headed))
+    write_json_atomic(config.canonical_cache_file, canonical_posts)
+    posts = format_posts(canonical_posts, config.content_format)
     write_outputs(config, posts)
     return posts
 
@@ -99,37 +102,56 @@ class ExportService:
         self.last_refresh: float | None = None
 
     def _read_cache(self) -> list[dict[str, Any]] | None:
-        path = self.config.output_file
+        path = self.config.canonical_cache_file
+        legacy_cache = False
         if not path.exists():
-            return None
+            path = self.config.output_file
+            legacy_cache = True
+            if not path.exists():
+                return None
         try:
             value = json.loads(path.read_text(encoding="utf-8-sig"))
-            return value if isinstance(value, list) else None
+            if not isinstance(value, list):
+                return None
+            if legacy_cache:
+                write_json_atomic(self.config.canonical_cache_file, value)
+            return value
         except (OSError, json.JSONDecodeError):
             return None
 
     def cache_is_fresh(self) -> bool:
-        path = self.config.output_file
+        path = self.config.canonical_cache_file
         return path.exists() and (
             time.time() - path.stat().st_mtime <= self.config.cache_ttl_seconds
         )
 
-    def get(self, *, force: bool = False) -> tuple[list[dict[str, Any]], bool]:
+    def get(
+        self, *, force: bool = False, content_format: str | None = None
+    ) -> tuple[list[dict[str, Any]], bool]:
+        selected_format = normalize_content_format(
+            content_format or self.config.content_format
+        )
         with self.lock:
             cached = self._read_cache()
             if cached is not None and not force and self.cache_is_fresh():
-                if not self.config.yaml_output_file.exists():
-                    write_yaml_atomic(self.config.yaml_output_file, cached)
-                return cached, True
+                configured_posts = format_posts(cached, self.config.content_format)
+                write_outputs(self.config, configured_posts)
+                return format_posts(cached, selected_format), True
             try:
-                posts = asyncio.run(scrape_all(self.config, headed=self.headed))
-                write_outputs(self.config, posts)
+                canonical_posts = asyncio.run(
+                    scrape_all(self.config, headed=self.headed)
+                )
+                write_json_atomic(self.config.canonical_cache_file, canonical_posts)
+                configured_posts = format_posts(
+                    canonical_posts, self.config.content_format
+                )
+                write_outputs(self.config, configured_posts)
                 self.last_refresh = time.time()
                 self.last_error = None
-                return posts, False
+                return format_posts(canonical_posts, selected_format), False
             except Exception as exc:
                 self.last_error = str(exc)
                 if cached is not None and not force:
                     LOGGER.warning("刷新失败，返回旧缓存：%s", exc)
-                    return cached, True
+                    return format_posts(cached, selected_format), True
                 raise

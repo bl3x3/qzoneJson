@@ -8,6 +8,7 @@ from typing import Any, Iterable
 from zoneinfo import ZoneInfo
 
 from .errors import QzoneError
+from .formatting import normalize_content_format
 
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
@@ -35,11 +36,15 @@ class AppConfig:
     login_timeout_seconds: int = 300
     headless: bool = True
     cors_origin: str = "*"
+    content_format: str = "markdown"
     storage_state_file: Path = field(
         default_factory=lambda: PROJECT_DIR / "data" / "storage_state.json"
     )
     output_file: Path = field(default_factory=lambda: PROJECT_DIR / "data" / "qzone.json")
     yaml_output_file: Path = field(default_factory=lambda: PROJECT_DIR / "data" / "qzone.yml")
+    canonical_cache_file: Path = field(
+        default_factory=lambda: PROJECT_DIR / "data" / "qzone.cache.json"
+    )
 
 
 def _absolute_path(value: str | Path, base_dir: Path) -> Path:
@@ -117,11 +122,15 @@ def load_config(path: Path) -> AppConfig:
         login_timeout_seconds=max(30, int(raw.get("login_timeout_seconds", 300))),
         headless=bool(raw.get("headless", True)),
         cors_origin=str(raw.get("cors_origin", "*")),
+        content_format=normalize_content_format(raw.get("content_format", "markdown")),
         storage_state_file=_absolute_path(
             raw.get("storage_state_file", "data/storage_state.json"), base_dir
         ),
         output_file=_absolute_path(raw.get("output_file", "data/qzone.json"), base_dir),
         yaml_output_file=_absolute_path(
             raw.get("yaml_output_file", "data/qzone.yml"), base_dir
+        ),
+        canonical_cache_file=_absolute_path(
+            raw.get("canonical_cache_file", "data/qzone.cache.json"), base_dir
         ),
     )

@@ -20,8 +20,17 @@
   "headless": true,
   "cors_origin": "*",
   "content_format": "markdown",
+  "picgo_enabled": true,
+  "picgo_server_url": "http://127.0.0.1:36677",
+  "picgo_failure_mode": "keep_original",
+  "picgo_timeout_seconds": 120,
+  "picgo_batch_size": 10,
+  "picgo_download_workers": 4,
+  "picgo_max_image_bytes": 26214400,
+  "picgo_upload_avatars": true,
   "storage_state_file": "data/storage_state.json",
   "output_file": "data/qzone.json",
   "yaml_output_file": "data/qzone.yml",
-  "canonical_cache_file": "data/qzone.cache.json"
+  "canonical_cache_file": "data/qzone.cache.json",
+  "picgo_cache_file": "data/picgo-images.json"
 }

@@ -48,7 +48,36 @@ python qzone_server.py login
 
 浏览器打开后使用手机 QQ 扫码。成功后浏览器会自动关闭，状态保存在 `data/storage_state.json`。这个文件等同于登录凭据，不要发给别人或提交到 Git。登录状态和包含私人说说的 `data/qzone.json` 都已经加入 `.gitignore`。
 
-## 4. 导出或启动服务
+## 4. 配置 PicGo 图床
+
+先在 PicGo 2.4.0 或更高版本中配置并选中要使用的图床，然后确认 PicGo Server 已开启。默认地址是 `http://127.0.0.1:36677`；可用下面的命令检查：
+
+```powershell
+Invoke-RestMethod -Method Post http://127.0.0.1:36677/heartbeat
+```
+
+项目的 `config.json` 已默认开启图片转存：
+
+```json
+{
+  "picgo_enabled": true,
+  "picgo_server_url": "http://127.0.0.1:36677",
+  "picgo_failure_mode": "keep_original",
+  "picgo_upload_avatars": true
+}
+```
+
+脚本会下载说说中的 Markdown 图片和作者头像，通过 `multipart/form-data` 调用 PicGo 的 `POST /upload`，再替换 JSON/YAML 里的链接。原图与图床链接的映射保存在 `data/picgo-images.json`，所以同一张原图不会重复上传；该文件也已加入 `.gitignore`。
+
+`keep_original` 表示单张图片失败时记录警告并保留原链接；如果要求任何图片失败都中止导出，可改成 `"picgo_failure_mode": "error"`。如果 PicGo Server 设置了 secret，推荐在启动脚本前设置环境变量，不要把密钥写入仓库：
+
+```powershell
+$env:PICGO_SERVER_SECRET = "你的 PicGo Server secret"
+```
+
+PicGo Server API 的官方说明见 [PicGo 高级技巧](https://picgo.github.io/PicGo-Doc/zh/guide/advance.html#picgo-server的使用)。
+
+## 5. 导出或启动服务
 
 只导出一次：
 
@@ -98,6 +127,14 @@ python qzone_server.py serve
 - `cors_origin`：默认 `*`，方便本地博客前端读取 JSON。
 - `yaml_output_file`：YAML 文件路径，默认 `data/qzone.yml`。
 - `content_format`：磁盘 JSON/YAML 的正文格式，可设为 `markdown`（默认）或 `html`。
+- `picgo_enabled`：是否通过 PicGo 转存正文图片和头像。
+- `picgo_server_url`：PicGo Server 地址，默认 `http://127.0.0.1:36677`。
+- `picgo_failure_mode`：上传失败时使用 `keep_original` 保留原链接，或使用 `error` 中止。
+- `picgo_batch_size`：每次交给 PicGo 的图片数，默认 10。
+- `picgo_download_workers`：并发下载原图的线程数，默认 4。
+- `picgo_max_image_bytes`：允许的单张图片最大字节数，默认 25 MiB。
+- `picgo_upload_avatars`：是否同时转存作者头像，默认开启。
+- `picgo_cache_file`：原图到图床链接的映射文件，默认 `data/picgo-images.json`。
 
 也可以只在单次导出时覆盖格式：
 

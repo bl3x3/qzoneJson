@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 from zoneinfo import ZoneInfo
+from urllib.parse import urlsplit
 
 from .errors import QzoneError
 from .formatting import normalize_content_format
@@ -37,6 +39,15 @@ class AppConfig:
     headless: bool = True
     cors_origin: str = "*"
     content_format: str = "markdown"
+    picgo_enabled: bool = False
+    picgo_server_url: str = "http://127.0.0.1:36677"
+    picgo_secret: str | None = field(default=None, repr=False)
+    picgo_failure_mode: str = "keep_original"
+    picgo_timeout_seconds: int = 120
+    picgo_batch_size: int = 10
+    picgo_download_workers: int = 4
+    picgo_max_image_bytes: int = 25 * 1024 * 1024
+    picgo_upload_avatars: bool = True
     storage_state_file: Path = field(
         default_factory=lambda: PROJECT_DIR / "data" / "storage_state.json"
     )
@@ -44,6 +55,9 @@ class AppConfig:
     yaml_output_file: Path = field(default_factory=lambda: PROJECT_DIR / "data" / "qzone.yml")
     canonical_cache_file: Path = field(
         default_factory=lambda: PROJECT_DIR / "data" / "qzone.cache.json"
+    )
+    picgo_cache_file: Path = field(
+        default_factory=lambda: PROJECT_DIR / "data" / "picgo-images.json"
     )
 
 
@@ -110,6 +124,20 @@ def load_config(path: Path) -> AppConfig:
     if not 1 <= port <= 65535:
         raise QzoneError("port 必须在 1 到 65535 之间")
 
+    picgo_server_url = str(
+        raw.get("picgo_server_url", "http://127.0.0.1:36677")
+    ).rstrip("/")
+    parsed_picgo_url = urlsplit(picgo_server_url)
+    if parsed_picgo_url.scheme not in {"http", "https"} or not parsed_picgo_url.netloc:
+        raise QzoneError("picgo_server_url 必须是有效的 HTTP(S) 地址")
+    picgo_failure_mode = str(
+        raw.get("picgo_failure_mode", "keep_original")
+    ).strip().lower()
+    if picgo_failure_mode not in {"keep_original", "error"}:
+        raise QzoneError("picgo_failure_mode 只能是 keep_original 或 error")
+    configured_secret = str(raw.get("picgo_secret") or "").strip()
+    picgo_secret = configured_secret or os.environ.get("PICGO_SERVER_SECRET") or None
+
     return AppConfig(
         accounts=_parse_accounts(raw_accounts),
         host=str(raw.get("host", "127.0.0.1")),
@@ -123,6 +151,19 @@ def load_config(path: Path) -> AppConfig:
         headless=bool(raw.get("headless", True)),
         cors_origin=str(raw.get("cors_origin", "*")),
         content_format=normalize_content_format(raw.get("content_format", "markdown")),
+        picgo_enabled=bool(raw.get("picgo_enabled", False)),
+        picgo_server_url=picgo_server_url,
+        picgo_secret=picgo_secret,
+        picgo_failure_mode=picgo_failure_mode,
+        picgo_timeout_seconds=max(1, int(raw.get("picgo_timeout_seconds", 120))),
+        picgo_batch_size=max(1, int(raw.get("picgo_batch_size", 10))),
+        picgo_download_workers=min(
+            16, max(1, int(raw.get("picgo_download_workers", 4)))
+        ),
+        picgo_max_image_bytes=max(
+            1024, int(raw.get("picgo_max_image_bytes", 25 * 1024 * 1024))
+        ),
+        picgo_upload_avatars=bool(raw.get("picgo_upload_avatars", True)),
         storage_state_file=_absolute_path(
             raw.get("storage_state_file", "data/storage_state.json"), base_dir
         ),
@@ -132,5 +173,8 @@ def load_config(path: Path) -> AppConfig:
         ),
         canonical_cache_file=_absolute_path(
             raw.get("canonical_cache_file", "data/qzone.cache.json"), base_dir
+        ),
+        picgo_cache_file=_absolute_path(
+            raw.get("picgo_cache_file", "data/picgo-images.json"), base_dir
         ),
     )

@@ -63,6 +63,7 @@ class QzoneRequestHandler(BaseHTTPRequestHandler):
                     "ok": self.service.last_error is None,
                     "last_refresh": self.service.last_refresh,
                     "last_error": self.service.last_error,
+                    "picgo_enabled": self.service.config.picgo_enabled,
                 }
             )
             return

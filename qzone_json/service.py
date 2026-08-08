@@ -12,6 +12,7 @@ from typing import Any
 from .config import AppConfig
 from .errors import QzoneError
 from .formatting import format_posts, normalize_content_format
+from .picgo import rehost_posts
 from .scraper import scrape_all
 
 try:
@@ -87,6 +88,7 @@ def write_outputs(config: AppConfig, posts: list[dict[str, Any]]) -> None:
 
 def export_once(config: AppConfig, *, headed: bool = False) -> list[dict[str, Any]]:
     canonical_posts = asyncio.run(scrape_all(config, headed=headed))
+    canonical_posts = rehost_posts(config, canonical_posts)
     write_json_atomic(config.canonical_cache_file, canonical_posts)
     posts = format_posts(canonical_posts, config.content_format)
     write_outputs(config, posts)
@@ -134,6 +136,10 @@ class ExportService:
         with self.lock:
             cached = self._read_cache()
             if cached is not None and not force and self.cache_is_fresh():
+                prepared = rehost_posts(self.config, cached)
+                if prepared != cached:
+                    write_json_atomic(self.config.canonical_cache_file, prepared)
+                cached = prepared
                 configured_posts = format_posts(cached, self.config.content_format)
                 write_outputs(self.config, configured_posts)
                 return format_posts(cached, selected_format), True
@@ -141,6 +147,7 @@ class ExportService:
                 canonical_posts = asyncio.run(
                     scrape_all(self.config, headed=self.headed)
                 )
+                canonical_posts = rehost_posts(self.config, canonical_posts)
                 write_json_atomic(self.config.canonical_cache_file, canonical_posts)
                 configured_posts = format_posts(
                     canonical_posts, self.config.content_format
@@ -153,5 +160,13 @@ class ExportService:
                 self.last_error = str(exc)
                 if cached is not None and not force:
                     LOGGER.warning("刷新失败，返回旧缓存：%s", exc)
+                    prepared = rehost_posts(self.config, cached)
+                    if prepared != cached:
+                        write_json_atomic(self.config.canonical_cache_file, prepared)
+                        write_outputs(
+                            self.config,
+                            format_posts(prepared, self.config.content_format),
+                        )
+                    cached = prepared
                     return format_posts(cached, selected_format), True
                 raise

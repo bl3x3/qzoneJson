@@ -36,6 +36,10 @@ class ConfigTests(unittest.TestCase):
                         "yaml_output_file": "output/qzone.yml",
                         "canonical_cache_file": "cache/posts.json",
                         "content_format": "html",
+                        "picgo_enabled": True,
+                        "picgo_server_url": "http://127.0.0.1:36677",
+                        "picgo_failure_mode": "error",
+                        "picgo_cache_file": "cache/picgo.json",
                     }
                 ),
                 encoding="utf-8",
@@ -47,6 +51,9 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(config.yaml_output_file, root / "output" / "qzone.yml")
             self.assertEqual(config.canonical_cache_file, root / "cache" / "posts.json")
             self.assertEqual(config.content_format, "html")
+            self.assertTrue(config.picgo_enabled)
+            self.assertEqual(config.picgo_failure_mode, "error")
+            self.assertEqual(config.picgo_cache_file, root / "cache" / "picgo.json")
 
 
 class PostTests(unittest.TestCase):

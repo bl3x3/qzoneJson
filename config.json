@@ -20,5 +20,6 @@
   "headless": true,
   "cors_origin": "*",
   "storage_state_file": "data/storage_state.json",
-  "output_file": "data/qzone.json"
+  "output_file": "data/qzone.json",
+  "yaml_output_file": "data/qzone.yml"
 }

@@ -39,6 +39,7 @@ class AppConfig:
         default_factory=lambda: PROJECT_DIR / "data" / "storage_state.json"
     )
     output_file: Path = field(default_factory=lambda: PROJECT_DIR / "data" / "qzone.json")
+    yaml_output_file: Path = field(default_factory=lambda: PROJECT_DIR / "data" / "qzone.yml")
 
 
 def _absolute_path(value: str | Path, base_dir: Path) -> Path:
@@ -120,4 +121,7 @@ def load_config(path: Path) -> AppConfig:
             raw.get("storage_state_file", "data/storage_state.json"), base_dir
         ),
         output_file=_absolute_path(raw.get("output_file", "data/qzone.json"), base_dir),
+        yaml_output_file=_absolute_path(
+            raw.get("yaml_output_file", "data/qzone.yml"), base_dir
+        ),
     )

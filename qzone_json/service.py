@@ -10,10 +10,33 @@ from pathlib import Path
 from typing import Any
 
 from .config import AppConfig
+from .errors import QzoneError
 from .scraper import scrape_all
+
+try:
+    import yaml
+except ModuleNotFoundError:  # 允许 --help 给出正常提示。
+    yaml = None
 
 
 LOGGER = logging.getLogger("qzone-json")
+
+
+class _LiteralString(str):
+    pass
+
+
+if yaml is not None:
+    class _QzoneDumper(yaml.SafeDumper):
+        pass
+
+
+    def _represent_literal(dumper: Any, value: _LiteralString) -> Any:
+        # PyYAML 会按原内容是否含末尾换行选择 `|`/`|-`，避免改变正文。
+        return dumper.represent_scalar("tag:yaml.org,2002:str", str(value), style="|")
+
+
+    _QzoneDumper.add_representer(_LiteralString, _represent_literal)
 
 
 def write_json_atomic(path: Path, data: Any) -> None:
@@ -25,9 +48,45 @@ def write_json_atomic(path: Path, data: Any) -> None:
     os.replace(temporary, path)
 
 
+def dump_yaml(posts: list[dict[str, Any]]) -> str:
+    if yaml is None:
+        raise QzoneError("缺少 PyYAML，请运行：pip install -r requirements.txt")
+    prepared: list[dict[str, Any]] = []
+    for post in posts:
+        item = {
+            "author": post.get("author", ""),
+            "avatar": post.get("avatar", ""),
+            "date": post.get("date", ""),
+            "key": post.get("key", ""),
+            "content": _LiteralString(str(post.get("content") or "")),
+            "tags": post.get("tags", []),
+        }
+        prepared.append(item)
+    return yaml.dump(
+        prepared,
+        Dumper=_QzoneDumper,
+        allow_unicode=True,
+        sort_keys=False,
+        default_flow_style=False,
+        width=4096,
+    )
+
+
+def write_yaml_atomic(path: Path, posts: list[dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(dump_yaml(posts), encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def write_outputs(config: AppConfig, posts: list[dict[str, Any]]) -> None:
+    write_json_atomic(config.output_file, posts)
+    write_yaml_atomic(config.yaml_output_file, posts)
+
+
 def export_once(config: AppConfig, *, headed: bool = False) -> list[dict[str, Any]]:
     posts = asyncio.run(scrape_all(config, headed=headed))
-    write_json_atomic(config.output_file, posts)
+    write_outputs(config, posts)
     return posts
 
 
@@ -59,10 +118,12 @@ class ExportService:
         with self.lock:
             cached = self._read_cache()
             if cached is not None and not force and self.cache_is_fresh():
+                if not self.config.yaml_output_file.exists():
+                    write_yaml_atomic(self.config.yaml_output_file, cached)
                 return cached, True
             try:
                 posts = asyncio.run(scrape_all(self.config, headed=self.headed))
-                write_json_atomic(self.config.output_file, posts)
+                write_outputs(self.config, posts)
                 self.last_refresh = time.time()
                 self.last_error = None
                 return posts, False

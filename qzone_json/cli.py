@@ -62,7 +62,9 @@ def main(argv: list[str] | None = None) -> int:
             asyncio.run(login(config))
         elif args.command == "export":
             posts = export_once(config, headed=args.headed)
-            print(f"已导出 {len(posts)} 条说说到：{config.output_file}")
+            print(f"已导出 {len(posts)} 条说说到：")
+            print(f"  JSON: {config.output_file}")
+            print(f"  YAML: {config.yaml_output_file}")
         elif args.command == "serve":
             serve(config, headed=args.headed, lazy=args.lazy)
         return 0

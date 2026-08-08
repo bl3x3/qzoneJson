@@ -8,3 +8,5 @@ debug.log
 data/storage_state.json
 data/qzone.json
 data/qzone.json.tmp
+data/qzone.yml
+data/qzone.yml.tmp

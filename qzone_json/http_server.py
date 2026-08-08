@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlparse
 from .config import AppConfig
 from .errors import LoginRequired
 from .scraper import login
-from .service import ExportService
+from .service import ExportService, dump_yaml
 
 
 LOGGER = logging.getLogger("qzone-json")
@@ -26,8 +26,19 @@ class QzoneRequestHandler(BaseHTTPRequestHandler):
 
     def _send_json(self, value: Any, status: int = 200, *, cache: str | None = None) -> None:
         payload = json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8") + b"\n"
+        self._send_payload(payload, "application/json; charset=utf-8", status, cache=cache)
+
+    def _send_yaml(
+        self, value: list[dict[str, Any]], status: int = 200, *, cache: str | None = None
+    ) -> None:
+        payload = dump_yaml(value).encode("utf-8")
+        self._send_payload(payload, "application/yaml; charset=utf-8", status, cache=cache)
+
+    def _send_payload(
+        self, payload: bytes, content_type: str, status: int, *, cache: str | None = None
+    ) -> None:
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Access-Control-Allow-Origin", self.service.config.cors_origin)
         self.send_header("Cache-Control", "no-cache")
@@ -54,7 +65,8 @@ class QzoneRequestHandler(BaseHTTPRequestHandler):
                 }
             )
             return
-        if parsed.path not in {"/", "/qzone.json"}:
+        yaml_response = parsed.path in {"/qzone.yml", "/qzone.yaml"}
+        if parsed.path not in {"/", "/qzone.json", "/qzone.yml", "/qzone.yaml"}:
             self._send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
             return
 
@@ -65,7 +77,11 @@ class QzoneRequestHandler(BaseHTTPRequestHandler):
         }
         try:
             posts, from_cache = self.service.get(force=force)
-            self._send_json(posts, cache="hit" if from_cache else "refreshed")
+            cache = "hit" if from_cache else "refreshed"
+            if yaml_response:
+                self._send_yaml(posts, cache=cache)
+            else:
+                self._send_json(posts, cache=cache)
         except LoginRequired as exc:
             self._send_json(
                 {"error": str(exc), "hint": "请在终端运行 python qzone_server.py login"},
@@ -97,6 +113,7 @@ def serve(config: AppConfig, *, headed: bool = False, lazy: bool = False) -> Non
     httpd = ThreadingHTTPServer((config.host, config.port), QzoneRequestHandler)
     httpd.export_service = service  # type: ignore[attr-defined]
     print(f"JSON 服务已启动：http://{config.host}:{config.port}/qzone.json")
+    print(f"YAML 服务已启动：http://{config.host}:{config.port}/qzone.yml")
     print(f"强制刷新：http://{config.host}:{config.port}/qzone.json?refresh=1")
     print("按 Ctrl+C 停止。")
     try:

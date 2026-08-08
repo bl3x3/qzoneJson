@@ -33,6 +33,7 @@ class ConfigTests(unittest.TestCase):
                     {
                         "accounts": ["3131421042", {"uin": "123456789", "tags": ["朋友"]}],
                         "storage_state_file": "secret/state.json",
+                        "yaml_output_file": "output/qzone.yml",
                     }
                 ),
                 encoding="utf-8",
@@ -41,6 +42,7 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual([item.uin for item in config.accounts], ["3131421042", "123456789"])
             self.assertEqual(config.accounts[1].tags, ("朋友",))
             self.assertEqual(config.storage_state_file, root / "secret" / "state.json")
+            self.assertEqual(config.yaml_output_file, root / "output" / "qzone.yml")
 
 
 class PostTests(unittest.TestCase):

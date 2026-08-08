@@ -1,6 +1,6 @@
 # QQ 空间说说 JSON 服务
 
-这个脚本会打开独立的 Chromium 让你扫码登录一次，把登录状态（Cookie）保存到本地，随后用同一份登录状态依次抓取多个 QQ 空间。所有说说会按时间从新到旧合并，正文转成 Markdown，并通过本地 HTTP 端口返回 JSON。
+这个脚本会打开独立的 Chromium 让你扫码登录一次，把登录状态（Cookie）保存到本地，随后用同一份登录状态依次抓取多个 QQ 空间。所有说说会按时间从新到旧合并，正文转成 Markdown，并通过本地 HTTP 端口返回 JSON 或 YAML。
 
 当前实现按 2026 年 QQ 空间 PC 版“说说”页面实际使用的分页列表响应编写，不需要把你日常 Chrome 的 Cookie 导出给脚本。
 
@@ -65,6 +65,8 @@ python qzone_server.py serve
 访问：
 
 - `http://127.0.0.1:8787/qzone.json`：缓存未过期时直接返回，否则刷新后返回。
+- `http://127.0.0.1:8787/qzone.yml`：返回 YAML，`content` 使用 `|` 块文本格式。
+- `http://127.0.0.1:8787/qzone.yaml`：与 `/qzone.yml` 相同。
 - `http://127.0.0.1:8787/qzone.json?refresh=1`：强制重新抓取。
 - `http://127.0.0.1:8787/healthz`：服务状态。
 
@@ -92,5 +94,6 @@ python qzone_server.py serve
 - `headless`：抓取时是否隐藏浏览器；遇到页面兼容问题可改成 `false`。
 - `max_load_more`：单个空间最多点击“查看更多动态”的次数，用于防止页面异常导致死循环。
 - `cors_origin`：默认 `*`，方便本地博客前端读取 JSON。
+- `yaml_output_file`：YAML 文件路径，默认 `data/qzone.yml`。
 
 若页面提示没有访问权限，脚本不会尝试绕过好友权限、独立密码或访问限制；当前登录 QQ 必须本来就能查看目标空间。

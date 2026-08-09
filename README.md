@@ -69,6 +69,8 @@ Invoke-RestMethod -Method Post http://127.0.0.1:36677/heartbeat
 
 脚本会下载说说中的 Markdown 图片和作者头像，通过 `multipart/form-data` 调用 PicGo 的 `POST /upload`，再替换 JSON/YAML 里的链接。原图与图床链接的映射保存在 `data/picgo-images.json`，所以同一张原图不会重复上传；该文件也已加入 `.gitignore`。
 
+多图说说会生成自带样式的 QQ 风格网格：2 张为 `1x2`、3 张为 `1x3`、4 张为 `2x2`；5 张及以上统一使用 3 列、N 行的 `3xN` 形式，不限制总图片数。缩略图使用方形裁切，点击会打开图床原图；单图保持自适应比例。Markdown 输出使用合法的内嵌 HTML，因此不需要调用方额外加载 CSS。
+
 `keep_original` 表示单张图片失败时记录警告并保留原链接；如果要求任何图片失败都中止导出，可改成 `"picgo_failure_mode": "error"`。如果 PicGo Server 设置了 secret，推荐在启动脚本前设置环境变量，不要把密钥写入仓库：
 
 ```powershell
